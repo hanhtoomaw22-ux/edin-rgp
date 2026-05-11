@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>The Terminal of Regret - H2M & EDin</title>
+    <style>
+        :root {
+            --bg: #0a0a0c;
+            --blood: #660000;
+            --gold: #d4af37;
+            --text: #e0e0e0;
+            --distort: #4b0082;
+        }
+
+        body, html {
+            margin: 0; padding: 0;
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Courier New', Courier, monospace;
+            overflow: hidden;
+            height: 100%;
+        }
+
+        /* Cinematic Overlay */
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            background: radial-gradient(circle, #1a1a1a 0%, #000 100%);
+        }
+
+        /* UI Styling */
+        #ui-layer {
+            position: absolute;
+            bottom: 20px;
+            width: 80%;
+            height: 250px;
+            background: rgba(0, 0, 0, 0.85);
+            border: 2px solid var(--gold);
+            padding: 20px;
+            box-shadow: 0 0 20px rgba(212, 175, 55, 0.2);
+            display: grid;
+            grid-template-columns: 1fr 2fr;
+            gap: 20px;
+        }
+
+        .stats-panel {
+            border-right: 1px solid #444;
+        }
+
+        .log-panel {
+            overflow-y: auto;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+
+        /* Combat Visuals */
+        #battle-scene {
+            width: 80%;
+            height: 40%;
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            perspective: 1000px;
+        }
+
+        .entity {
+            width: 120px;
+            height: 180px;
+            background: #222;
+            border: 1px solid #555;
+            transition: transform 0.3s, filter 0.5s;
+            position: relative;
+        }
+
+        .entity.enemy { border-color: var(--blood); box-shadow: 0 0 15px var(--blood); }
+        .entity.player { border-color: var(--gold); box-shadow: 0 0 15px var(--gold); }
+
+        .health-bar {
+            position: absolute;
+            top: -20px; width: 100%; height: 8px;
+            background: #333;
+        }
+
+        .health-fill { height: 100%; background: #2ecc71; transition: width 0.5s; }
+
+        /* Buttons */
+        .btn-group {
+            display: flex;
+            gap: 10px;
+            margin-top: 10px;
+        }
+
+        button {
+            background: transparent;
+            color: var(--gold);
+            border: 1px solid var(--gold);
+            padding: 8px 15px;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+
+        button:hover {
+            background: var(--gold);
+            color: black;
+        }
+
+        /* Soul Mini-game Box */
+        #soul-box {
+            position: absolute;
+            width: 150px;
+            height: 150px;
+            border: 2px solid #fff;
+            display: none;
+            background: rgba(0,0,0,0.9);
+        }
+
+        #soul {
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            background: #ff0000;
+            box-shadow: 0 0 5px #ff0000;
+        }
+
+        .credits {
+            position: absolute;
+            top: 10px;
+            font-size: 10px;
+            opacity: 0.5;
+        }
+
+        /* Glitch Effect */
+        .distorted {
+            filter: hue-rotate(90deg) contrast(150%);
+            animation: shake 0.1s infinite;
+        }
+
+        @keyframes shake {
+            0% { transform: translate(1px, 1px); }
+            50% { transform: translate(-1px, -2px); }
+            100% { transform: translate(1px, -1px); }
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div class="credits">THIS GAME IS MADE BY H2M AND EDIN</div>
+    
+    <div id="battle-scene">
+        <div class="entity player" id="p1">
+            <div class="health-bar"><div id="p-hp" class="health-fill" style="width: 100%"></div></div>
+            <div style="text-align: center; margin-top: 50px;">SINNER</div>
+        </div>
+        
+        <div class="entity enemy" id="e1">
+            <div class="health-bar"><div id="e-hp" class="health-fill" style="width: 100%"></div></div>
+            <div style="text-align: center; margin-top: 50px;">ECHO OF GUILT</div>
+        </div>
+    </div>
+
+    <div id="soul-box"><div id="soul"></div></div>
+
+    <div id="ui-layer">
+        <div class="stats-panel">
+            <h3>Conductor</h3>
+            <p>HP: <span id="hp-txt">100</span>/100</p>
+            <p>Sanity: <span id="sp-txt">45</span>%</p>
+            <p>State: <span id="state-txt">STABLE</span></p>
+            <div class="btn-group">
+                <button onclick="handleAction('attack')">CLASH</button>
+                <button onclick="handleAction('mercy')">MERCY</button>
+            </div>
+        </div>
+        <div class="log-panel" id="log">
+            <p>> The train stops. A memory manifests.</p>
+            <p>> The Echo of Guilt blocks the path.</p>
+        </div>
+    </div>
+</div>
+
+<script>
+    let player = { hp: 100, sanity: 45, maxHp: 100 };
+    let enemy = { hp: 150, name: "Echo of Guilt", distortion: 0 };
+    let resetCount = 0;
+
+    const logEl = document.getElementById('log');
+
+    function addLog(text, color = "white") {
+        const p = document.createElement('p');
+        p.style.color = color;
+        p.innerHTML = `> ${text}`;
+        logEl.prepend(p);
+    }
+
+    function updateUI() {
+        document.getElementById('p-hp').style.width = (player.hp / player.maxHp * 100) + '%';
+        document.getElementById('e-hp').style.width = (enemy.hp / 150 * 100) + '%';
+        document.getElementById('hp-txt').innerText = player.hp;
+        document.getElementById('sp-txt').innerText = player.sanity;
+        
+        if(player.sanity < 15) {
+            document.getElementById('state-txt').innerText = "DISTORTING";
+            document.getElementById('game-container').classList.add('distorted');
+        }
+    }
+
+    function handleAction(type) {
+        if(type === 'attack') {
+            const clashValue = Math.floor(Math.random() * 20) + (player.sanity / 10);
+            const enemyValue = Math.floor(Math.random() * 15);
+
+            addLog("Clashing gears grind against fate...");
+
+            if(clashValue > enemyValue) {
+                const dmg = 20 + Math.floor(Math.random() * 10);
+                enemy.hp -= dmg;
+                addLog(`CRITICAL SUCCESS. You dealt ${dmg} damage.`, "var(--gold)");
+                player.sanity -= 5;
+            } else {
+                player.hp -= 15;
+                addLog("CLASH LOST. The memory strikes back.", "var(--blood)");
+            }
+        } else if (type === 'mercy') {
+            addLog("You attempt to listen to the Echo's weeping.");
+            if(player.sanity > 30) {
+                addLog("The Echo calms slightly. Its form wavers.", "#00ffcc");
+                enemy.hp -= 5; // Emotional damage
+                player.sanity += 10;
+            } else {
+                addLog("You are too unstable to offer kindness.", "gray");
+            }
+        }
+        
+        if(enemy.hp <= 0) {
+            addLog("The Memory shatters into shards of regret.", "white");
+            setTimeout(resetTimeline, 2000);
+        }
+
+        updateUI();
+        enemyTurn();
+    }
+
+    function enemyTurn() {
+        if(enemy.hp <= 0) return;
+        
+        setTimeout(() => {
+            if(Math.random() > 0.7) {
+                addLog("The Echo whispers your deepest mistake.", "var(--blood)");
+                player.sanity -= 15;
+            } else {
+                addLog("The Echo lunges with rusted chains.");
+                startSoulMinigame();
+            }
+            updateUI();
+        }, 1000);
+    }
+
+    function startSoulMinigame() {
+        const box = document.getElementById('soul-box');
+        box.style.display = 'block';
+        // In a full game, this is where the Undertale-style bullet dodging happens
+        setTimeout(() => {
+            box.style.display = 'none';
+            addLog("You navigated the emotional trauma.");
+        }, 2000);
+    }
+
+    function resetTimeline() {
+        resetCount++;
+        player.hp = 100;
+        enemy.hp = 150 + (resetCount * 20);
+        addLog(`--- TIMELINE RESET #${resetCount} ---`, "cyan");
+        addLog("The world feels thinner... more fragile.", "gray");
+        updateUI();
+    }
+
+    // Keyboard controls for soul (Basic Implementation)
+    document.addEventListener('keydown', (e) => {
+        const soul = document.getElementById('soul');
+        let top = soul.offsetTop;
+        let left = soul.offsetLeft;
+        if(e.key === "ArrowUp") soul.style.top = (top - 10) + "px";
+        if(e.key === "ArrowDown") soul.style.top = (top + 10) + "px";
+        if(e.key === "ArrowLeft") soul.style.left = (left - 10) + "px";
+        if(e.key === "ArrowRight") soul.style.left = (left + 10) + "px";
+    });
+
+</script>
+</body>
+</html>
